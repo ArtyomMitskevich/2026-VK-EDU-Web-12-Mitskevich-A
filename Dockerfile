@@ -18,5 +18,4 @@ COPY . .
 # Документируем порт Django внутри контейнера.
 EXPOSE 8000
 
-# 0.0.0.0 позволяет открыть сервер с компьютера через проброшенный порт.
-CMD ["python", "manage.py", "runserver", "0.0.0.0:8000"]
+CMD ["sh", "-c", "python manage.py migrate --noinput && python manage.py collectstatic --noinput && exec gunicorn -c gunicorn.conf.py"]

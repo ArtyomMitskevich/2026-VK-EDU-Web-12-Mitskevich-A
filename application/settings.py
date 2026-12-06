@@ -212,7 +212,9 @@ CENTRIFUGO_WS_URL = os.environ.get('CENTRIFUGO_WS_URL', 'ws://127.0.0.1:8001/con
 CENTRIFUGO_HTTP_API_KEY = os.environ.get('CENTRIFUGO_HTTP_API_KEY', '')
 CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY = os.environ.get('CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY', '')
 
-SITE_URL = os.environ.get('SITE_URL', 'http://127.0.0.1:8000').rstrip('/')
+SITE_URL = os.environ.get(
+    'SITE_URL', 'http://127.0.0.1' if IN_DOCKER else 'http://127.0.0.1:8000',
+).rstrip('/')
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'notify@tochka-sborki.local')
 MAILERS = {
     'default': {
@@ -228,8 +230,8 @@ MAILERS = {
     },
 }
 
-MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_URL = '/uploads/'
+MEDIA_ROOT = BASE_DIR / ('uploads' if IN_DOCKER else 'media')
 
 LOGIN_URL = 'login'
 CSRF_FAILURE_VIEW = 'questions.views.csrf_error'

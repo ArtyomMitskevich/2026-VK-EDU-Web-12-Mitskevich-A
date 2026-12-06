@@ -11,14 +11,16 @@
 | `.env.local` для Python в PyCharm | `127.0.0.1` | `55432` |
 | `.env.docker` для Django в Compose | `db` | `5432` |
 
-Оба файла исключены из Git. Корневая команда запускается из папки с `manage.py`. Для запуска с Docker сначала откройте Docker Desktop.
+Оба файла исключены из Git. В `.env.docker` задайте два разных случайных значения для `CENTRIFUGO_HTTP_API_KEY` и `CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY`. Для запуска Django в PyCharm скопируйте эти же два значения в `.env.local`. Случайное значение можно получить командой `python -c "import secrets; print(secrets.token_hex(32))"`, запустив её дважды.
 
-## Django в PyCharm, PostgreSQL в Docker
+Запускайте команды из папки с `manage.py`. Перед запуском откройте Docker Desktop.
+
+## Django в PyCharm, сервисы в Docker
 
 Выберите интерпретатор проекта и выполните команды в терминале. Если у текущего терминала другой Python, выполните их через полный путь к выбранному интерпретатору.
 
 ```powershell
-docker compose up -d --wait db
+docker compose up -d --wait db redis centrifugo maildev
 python -m pip install -r requirements.txt
 python manage.py migrate
 python manage.py createsuperuser
@@ -27,9 +29,16 @@ python manage.py runserver
 
 Сайт открывается на [127.0.0.1:8000](http://127.0.0.1:8000/), админка — на [/admin/](http://127.0.0.1:8000/admin/). У PostgreSQL своя база. Если суперпользователь был создан в SQLite, создайте его снова в PostgreSQL. Команду `createsuperuser` можно пропустить, если учётная запись в PostgreSQL уже есть.
 
-## Django и PostgreSQL в Docker Compose
+Для фоновых задач запустите ещё две команды, каждую в своём терминале с тем же интерпретатором:
 
-Перед запуском освободите порт 8000, если там работает сервер PyCharm. Compose ожидает готовности базы, применяет миграции и запускает Django. Код подключается из рабочей папки, данные PostgreSQL и загруженные файлы лежат в отдельных томах.
+```powershell
+python -m celery -A application worker --loglevel=info --pool=solo
+python -m celery -A application beat --loglevel=info
+```
+
+## Запуск проекта в Docker Compose
+
+Перед запуском освободите порт 8000, если там работает сервер PyCharm. Compose запускает Django, PostgreSQL, Redis, Celery, Celery Beat, Centrifugo и MailDev. Django применяет миграции при старте. Данные PostgreSQL и Redis, а также загруженные файлы хранятся в именованных томах.
 
 ```powershell
 docker compose up --build
@@ -85,3 +94,12 @@ python manage.py test
 Формы аккаунта находятся в `core/forms.py`, формы публикации и голосования — в `questions/forms.py`, обработчики браузера — в `questions/static/questions/js/script.js`. Аватары сохраняются в media/avatars под случайными именами.
 
 Чтобы запустить сайт через nginx, освободите порт 8000 и выполните `docker compose --profile proxy up --build`. Откройте [сайт на порту 8080](http://127.0.0.1:8080/). По пути `/media/` nginx отдаёт файлы из тома `media_data`, куда Django сохраняет аватары. Остальные запросы передаются Django.
+
+## ДЗ5. Кэш, новые ответы, письма и поиск
+
+- Redis хранит кэш в базе 1, очередь задач в базе 2 и расписание RedBeat в базе 3. Celery Beat обновляет подборки каждые пять минут по умолчанию. После запуска с пустым кэшем Django заполняет его при первом открытии страницы.
+- Откройте один вопрос в двух окнах и отправьте ответ в одном из них. Во втором окне список на первой странице обновится сразу. На следующих страницах появится уведомление со ссылкой на первую. Правильный ответ остаётся сверху, остальные идут от новых к старым.
+- Откройте [MailDev](http://127.0.0.1:1080/) и проверьте письмо автору вопроса. В письме есть ссылка на вопрос. Адрес сайта для писем задаёт `SITE_URL`. Для запуска через nginx укажите `SITE_URL=http://127.0.0.1:8080` в `.env.docker`.
+- Введите часть слова из заголовка или текста вопроса и дождитесь подсказок. Кнопка «Найти» открывает все результаты. Поиск использует полнотекстовый GIN-индекс PostgreSQL.
+
+Параметры Redis, расписания, Centrifugo и SMTP описаны в `.env.example` и `application/settings.py`. Разрешённые адреса сайта для WebSocket указаны в `centrifugo/config.json`.

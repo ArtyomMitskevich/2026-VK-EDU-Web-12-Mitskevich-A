@@ -14,13 +14,16 @@ from pathlib import Path
 from ipaddress import IPv4Address
 import os
 import sys
+from datetime import timedelta
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / '.env.local')
+IN_DOCKER = os.environ.get('DJANGO_IN_DOCKER') == '1'
+if not IN_DOCKER:
+    load_dotenv(BASE_DIR / '.env.local')
 
 
 # Quick-start development settings - unsuitable for production
@@ -51,6 +54,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
+    'django.contrib.postgres',
     # Наши приложения: вопросы и страницы пользователя.
     'questions.apps.QuestionsConfig',
     'core.apps.CoreConfig',
@@ -72,7 +76,7 @@ if ENABLE_DEBUG_TOOLBAR:
     INSTALLED_APPS.append('debug_toolbar')
     MIDDLEWARE.insert(0, 'debug_toolbar.middleware.DebugToolbarMiddleware')
     INTERNAL_IPS = ['127.0.0.1', '::1']
-    if os.environ.get('DJANGO_IN_DOCKER') == '1':
+    if IN_DOCKER:
         # Docker Desktop передаёт запросы хоста через шлюз сети Compose.
         routes = Path('/proc/net/route')
         if routes.is_file():
@@ -162,12 +166,65 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'static'
 
 
-# Email
-# https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
+REDIS_HOST = os.environ.get('REDIS_HOST', 'redis' if IN_DOCKER else '127.0.0.1')
+REDIS_PORT = os.environ.get('REDIS_PORT', '6379')
+REDIS_CACHE_DB = os.environ.get('REDIS_CACHE_DB', '1')
+REDIS_BROKER_DB = os.environ.get('REDIS_BROKER_DB', '2')
+REDIS_BEAT_DB = os.environ.get('REDIS_BEAT_DB', '3')
+REDIS_URL = f'redis://{REDIS_HOST}:{REDIS_PORT}'
 
+CACHES = {
+    'default': {
+        'BACKEND': 'django_redis.cache.RedisCache',
+        'LOCATION': f'{REDIS_URL}/{REDIS_CACHE_DB}',
+        'OPTIONS': {
+            'CLIENT_CLASS': 'django_redis.client.DefaultClient',
+            'IGNORE_EXCEPTIONS': True,
+            'SOCKET_CONNECT_TIMEOUT': 2,
+            'SOCKET_TIMEOUT': 2,
+        },
+        'TIMEOUT': 600,
+    },
+}
+if 'test' in sys.argv:
+    CACHES['default'] = {'BACKEND': 'django.core.cache.backends.dummy.DummyCache'}
+
+CELERY_BROKER_URL = f'{REDIS_URL}/{REDIS_BROKER_DB}'
+CELERY_RESULT_BACKEND = f'{REDIS_URL}/{REDIS_BEAT_DB}'
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_BEAT_SCHEDULER = 'redbeat.RedBeatScheduler'
+CELERY_REDBEAT_REDIS_URL = f'{REDIS_URL}/{REDIS_BEAT_DB}'
+CELERY_BEAT_SCHEDULE = {
+    'popular-tags': {
+        'task': 'questions.tasks.refresh_popular_tags',
+        'schedule': timedelta(seconds=int(os.environ.get('POPULAR_TAGS_REFRESH_SECONDS', '300'))),
+    },
+    'best-members': {
+        'task': 'questions.tasks.refresh_best_members',
+        'schedule': timedelta(seconds=int(os.environ.get('BEST_MEMBERS_REFRESH_SECONDS', '300'))),
+    },
+}
+
+CENTRIFUGO_API_URL = os.environ.get(
+    'CENTRIFUGO_API_URL', 'http://centrifugo:8000/api' if IN_DOCKER else 'http://127.0.0.1:8001/api',
+)
+CENTRIFUGO_WS_URL = os.environ.get('CENTRIFUGO_WS_URL', 'ws://127.0.0.1:8001/connection/websocket')
+CENTRIFUGO_HTTP_API_KEY = os.environ.get('CENTRIFUGO_HTTP_API_KEY', '')
+CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY = os.environ.get('CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY', '')
+
+SITE_URL = os.environ.get('SITE_URL', 'http://127.0.0.1:8000').rstrip('/')
+DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'notify@tochka-sborki.local')
 MAILERS = {
     'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+        'BACKEND': 'django.core.mail.backends.smtp.EmailBackend',
+        'OPTIONS': {
+            'host': os.environ.get('EMAIL_HOST', 'maildev' if IN_DOCKER else '127.0.0.1'),
+            'port': int(os.environ.get('EMAIL_PORT', '1025')),
+            'use_tls': os.environ.get('EMAIL_USE_TLS', '0') == '1',
+            'username': os.environ.get('EMAIL_HOST_USER', ''),
+            'password': os.environ.get('EMAIL_HOST_PASSWORD', ''),
+            'timeout': 10,
+        },
     },
 }
 

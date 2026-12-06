@@ -1,8 +1,15 @@
+import re
+
 from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.contrib.postgres.search import SearchQuery, SearchRank, SearchVector
 from django.db import models
 from django.db.models import Count, OuterRef, Subquery, Sum
 from django.db.models.functions import Coalesce
 from django.urls import reverse
+
+
+QUESTION_SEARCH_VECTOR = SearchVector("title", "text", config="russian")
 
 
 class Tag(models.Model):
@@ -54,6 +61,18 @@ class QuestionManager(models.Manager):
     def by_tag(self, slug):
         return self.newest().filter(tags__slug=slug)
 
+    def search(self, text):
+        words = re.findall(r"[^\W_]+", text)
+        if not words:
+            return self.none()
+        query = SearchQuery(" & ".join(f"{word}:*" for word in words), config="russian", search_type="raw")
+        return (
+            self.for_listing()
+            .alias(search_vector=QUESTION_SEARCH_VECTOR)
+            .filter(search_vector=query)
+            .order_by(SearchRank(QUESTION_SEARCH_VECTOR, query).desc(), "-created_at", "-pk")
+        )
+
 
 class Question(models.Model):
     author = models.ForeignKey(
@@ -71,6 +90,7 @@ class Question(models.Model):
     class Meta:
         verbose_name = "вопрос"
         verbose_name_plural = "вопросы"
+        indexes = [GinIndex(QUESTION_SEARCH_VECTOR, name="question_search_gin")]
 
     def __str__(self):
         return self.title
@@ -87,7 +107,7 @@ class AnswerManager(models.Manager):
             self.filter(question=question)
             .select_related("author", "author__profile")
             .annotate(rating=Coalesce(Subquery(votes.annotate(total=Sum("value")).values("total")), 0))
-            .order_by("-is_correct", "created_at", "pk")
+            .order_by("-is_correct", "-created_at", "-pk")
         )
 
 

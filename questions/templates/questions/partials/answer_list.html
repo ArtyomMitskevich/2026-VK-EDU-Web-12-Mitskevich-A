@@ -1,0 +1,8 @@
+<div id="answer-list" data-answer-count="{{ page_obj.paginator.count }}">
+    {% for answer in page_obj %}
+        {% include 'questions/partials/answer.html' with answer=answer %}
+    {% empty %}
+        <p class="text-muted">Ответов пока нет. Предложите своё решение.</p>
+    {% endfor %}
+    {% include 'questions/partials/pagination.html' with anchor='#answers' %}
+</div>

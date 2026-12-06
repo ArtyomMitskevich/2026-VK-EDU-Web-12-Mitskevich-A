@@ -6,12 +6,13 @@
 {# Список вопросов; каркас наследуется от base. #}
 {% block content %}
 <!-- Главный заголовок остаётся отдельным от навигации по спискам. -->
-<h1 class="h3 fw-bold mb-0" id="page-title">Новые вопросы</h1>
+<h1 class="h3 fw-bold mb-0" id="page-title">{% if search_query %}Результаты поиска{% else %}Новые вопросы{% endif %}</h1>
 
 <!-- Ссылки выглядят как вкладки; active и aria-current отмечают текущую. -->
 <nav class="listing-tabs" aria-label="Списки вопросов">
     <!-- Текущий раздел выделен цветом и нижней полоской. -->
-    <a class="listing-tab active" href="{% url 'index' %}" aria-current="page">Новые вопросы</a>
+    <a class="listing-tab{% if not search_query %} active{% endif %}" href="{% url 'index' %}"
+       {% if not search_query %}aria-current="page"{% endif %}>Новые вопросы</a>
     <!-- Переход на страницу популярных вопросов. -->
     <a class="listing-tab" href="{% url 'hot' %}">Популярные вопросы</a>
 <!-- Конец блока навигации. -->

@@ -14,3 +14,4 @@ Public-backup-before-hw1/
 # Собранная статика; исходную public/static/ сохраняем.
 /static/
 /media/
+/uploads/

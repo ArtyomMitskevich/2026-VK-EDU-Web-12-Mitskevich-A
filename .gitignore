@@ -12,4 +12,5 @@ __pycache__/
 !.env.example
 /static/
 /media/
+/uploads/
 Public-backup-before-hw1/

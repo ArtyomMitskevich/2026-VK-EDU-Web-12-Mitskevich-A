@@ -9,17 +9,20 @@ x-django: &django
 services:
   web:
     <<: *django
+    environment:
+      DJANGO_IN_DOCKER: "1"
+      DJANGO_DEBUG: "${DJANGO_COMPOSE_DEBUG:-0}"
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
       - .:/app
-      - media_data:/app/media
+      - media_data:/app/uploads
+      - static_data:/app/static
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_healthy
-    command: sh -c "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
       interval: 3s
@@ -28,15 +31,23 @@ services:
 
   nginx:
     image: nginx:stable-alpine
-    profiles: ["proxy"]
     ports:
-      - "127.0.0.1:8080:80"
+      - "127.0.0.1:${NGINX_PORT:-80}:80"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - media_data:/app/media:ro
+      - media_data:/app/uploads:ro
+      - static_data:/app/static:ro
     depends_on:
       web:
         condition: service_healthy
+      wsgi:
+        condition: service_started
+
+  wsgi:
+    build: .
+    command: ["gunicorn", "-c", "gunicorn.conf.py", "--bind", "0.0.0.0:8081", "wsgi_demo:application"]
+    ports:
+      - "127.0.0.1:8081:8081"
 
   db:
     image: postgres:17
@@ -99,5 +110,6 @@ services:
 
 volumes:
   media_data:
+  static_data:
   postgres_data:
   redis_data:

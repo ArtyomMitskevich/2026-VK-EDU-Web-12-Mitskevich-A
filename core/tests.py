@@ -28,6 +28,23 @@ class AccountTests(TestCase):
             self.assertRedirects(response, expected)
             self.assertRedirects(self.client.post("/logout/", {"next": "/hot/"}), "/hot/")
 
+    def test_login_error_and_admin_permissions(self):
+        User.objects.create_user("student", password="StrongPass456")
+        User.objects.create_superuser("editor", password="StrongPass789")
+        invalid = {"username": "student", "password": "wrong"}
+        for url in ("/login/", "/admin/login/"):
+            response = self.client.post(url, invalid)
+            self.assertFormError(response.context["form"], None, "Неверное имя пользователя или пароль.")
+        response = self.client.post("/admin/login/", {"username": "student", "password": "StrongPass456"})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("_auth_user_id", self.client.session)
+        self.assertRedirects(
+            self.client.post("/admin/login/", {
+                "username": "editor", "password": "StrongPass789", "next": "/admin/",
+            }),
+            "/admin/",
+        )
+
     def test_login_and_logout_accept_relative_urls(self):
         User.objects.create_user("student", password="StrongPass456")
         login = self.client.post("/login/?next=%3Fpage%3D2", {

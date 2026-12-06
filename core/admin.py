@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.contrib.auth.admin import UserAdmin as DjangoUserAdmin
 
+from .forms import AdminLoginForm
 from .models import Profile
 
 
@@ -35,3 +36,4 @@ class UserAdmin(DjangoUserAdmin):
 admin.site.site_header = "Управление сайтом «Точка сборки»"
 admin.site.site_title = "Точка сборки"
 admin.site.index_title = "Управление данными"
+admin.site.login_form = AdminLoginForm

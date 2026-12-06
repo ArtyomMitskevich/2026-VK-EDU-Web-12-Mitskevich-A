@@ -5,6 +5,12 @@
 
 {% block body_class %}question-page{% endblock %}
 
+{% block extra_scripts %}
+    {% if centrifugo_url %}
+        <script defer src="{% static 'questions/js/vendor/centrifuge-5.8.0.js' %}"></script>
+    {% endif %}
+{% endblock %}
+
 {# Вопрос и ответы. #}
 {% block content %}
 <!-- Ссылка возвращает к общему списку вопросов. -->
@@ -44,7 +50,7 @@
 
                 <!-- Группа количества ответов и тегов; переносится при нехватке места. -->
                 <div class="question-meta">
-                    <a class="answer-link" href="{{ question.get_absolute_url }}#answers">Ответы ({{ question.answer_count }})</a>
+                    <a class="answer-link" href="{{ question.get_absolute_url }}#answers">Ответы (<span data-question-answer-count>{{ page_obj.paginator.count }}</span>)</a>
 
                     <!-- Контейнер тегов; flex-wrap разрешает перенос на новую строку. -->
                     {% include 'questions/partials/tags.html' with tags=question.tags.all %}
@@ -65,15 +71,15 @@
     </article>
 
 <!-- Якорь #answers в ссылках карточек ведёт к этому разделу. -->
-<section class="answers-section" id="answers" aria-labelledby="answers-title">
-    <h2 class="h4 fw-bold mb-4" id="answers-title">Ответы <span class="answer-total">{{ question.answer_count }}</span></h2>
-
-    {% for answer in answers %}
-        {% include 'questions/partials/answer.html' with answer=answer %}
-    {% empty %}
-        <p class="text-muted">Ответов пока нет. Предложите своё решение.</p>
-    {% endfor %}
-    {% include 'questions/partials/pagination.html' with anchor='#answers' %}
+<section class="answers-section" id="answers" aria-labelledby="answers-title"
+         data-page="{{ page_obj.number }}" data-answers-url="{% url 'question_answers' question.pk %}"
+         {% if centrifugo_url %}data-centrifugo-url="{{ centrifugo_url }}" data-channel="{{ centrifugo_channel }}"
+         data-token-url="{% url 'realtime_token' %}"{% endif %}>
+    <h2 class="h4 fw-bold mb-4" id="answers-title">Ответы <span class="answer-total" data-question-answer-count>{{ page_obj.paginator.count }}</span></h2>
+    <div class="alert alert-info" id="new-answer-alert" role="alert" hidden>
+        Появился новый ответ. <a href="{{ question.get_absolute_url }}#answers" class="alert-link">К новым ответам</a>
+    </div>
+    {% include 'questions/partials/answer_list.html' %}
 <!-- Конец смыслового раздела. -->
 </section>
 

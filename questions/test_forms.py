@@ -23,7 +23,7 @@ class PublicationTests(TestCase):
             Answer.objects.create(author=self.author, question=question, text=str(i))
         response = self.client.post(question.get_absolute_url(), {"text": "Через save()."})
         answer = Answer.objects.get(text="Через save().")
-        self.assertEqual(response.url, f"{question.get_absolute_url()}?page=2#answer-{answer.pk}")
+        self.assertEqual(response.url, f"{question.get_absolute_url()}?page=1#answer-{answer.pk}")
         self.assertContains(self.client.get(response.url.split("#")[0]), f'id="answer-{answer.pk}"')
 
     def test_votes_and_permissions(self):

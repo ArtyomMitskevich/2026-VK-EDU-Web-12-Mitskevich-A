@@ -18,6 +18,7 @@
     <!-- Маленькая иконка во вкладке браузера. -->
     <link rel="icon" href="{% static 'questions/img/favicon.svg' %}" type="image/svg+xml">
 <!-- Конец настроек страницы. -->
+    {% block extra_scripts %}{% endblock %}
     <script defer src="{% static 'questions/js/script.js' %}"></script>
 </head>
 <body class="home-page {% block body_class %}{% endblock %}">
@@ -32,14 +33,17 @@
                 Точка сборки
             </a>
 
-            <!-- Форма отправляет GET-запрос на index.html; текст попадёт в адрес как ?q=...; фильтрации пока нет. -->
-            <form class="search-form" action="{% url 'index' %}" method="get">
+            <form class="search-form" action="{% url 'index' %}" method="get"
+                  data-search-url="{% url 'search_suggestions' %}">
                 <!-- Подпись связана с полем через for и id; visually-hidden скрывает её только визуально. -->
                 <label class="visually-hidden" for="search">Поиск по вопросам</label>
                 <!-- Поле поиска: name="q" — имя параметра, placeholder — подсказка, maxlength — предел символов. -->
-                <input class="form-control" id="search" name="q" type="search" placeholder="Поиск вопроса…" maxlength="100">
+                <input class="form-control" id="search" name="q" type="search" placeholder="Поиск вопроса…"
+                       value="{{ search_query }}" maxlength="100" autocomplete="off" aria-controls="search-suggestions">
                 <!-- Кнопка отправки формы поиска; работает и по нажатию Enter в поле. -->
                 <button class="btn btn-outline-primary" type="submit">Найти</button>
+                <ul class="search-suggestions list-group shadow-sm" id="search-suggestions"
+                    aria-label="Подсказки поиска" hidden></ul>
             <!-- Конец формы поиска; кнопка создания вопроса находится вне неё. -->
             </form>
 
@@ -121,10 +125,10 @@
                                     {% firstof member.get_full_name member.username %}
                                     {% if forloop.first %}<span class="member-fire" role="img" aria-label="Лидер рейтинга">🔥</span>{% endif %}
                                 </span>
-                                <span class="member-answers"><strong>{{ member.answer_count }}</strong> ответов</span>
+                                <span class="member-answers"><strong>{{ member.rating }}</strong> рейтинг</span>
                             </li>
                         {% empty %}
-                            <li class="text-muted">Участников с ответами пока нет.</li>
+                            <li class="text-muted">На этой неделе пока нет публикаций.</li>
                         {% endfor %}
                     <!-- Конец списка. -->
                     </ul>

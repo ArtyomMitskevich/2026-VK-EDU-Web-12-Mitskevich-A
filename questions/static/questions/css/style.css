@@ -1384,6 +1384,24 @@ body.home-page {
     /* Конец текущего набора правил. */
 }
 
+.home-page .search-form {
+    position: relative;
+}
+
+.search-suggestions {
+    position: absolute;
+    z-index: 10;
+    top: calc(100% + 4px);
+    right: 0;
+    left: 0;
+    list-style: none;
+    overflow-wrap: anywhere;
+}
+
+.search-suggestions[hidden] {
+    display: none;
+}
+
 /* Отдельная кнопка вопроса остаётся в шапке и не сжимает подпись. */
 /* Оформление элементов, выбранных селектором ниже. */
 .home-page .ask-button {

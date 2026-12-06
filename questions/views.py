@@ -1,16 +1,21 @@
 from functools import wraps
 
+from django.conf import settings
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.views.csrf import csrf_failure
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET
 
 from .forms import AnswerForm, CorrectAnswerForm, QuestionForm, VoteForm
 from .models import Answer, AnswerLike, Question, QuestionLike, Tag
 from .pagination import paginate
+from .realtime import connection_token, question_channel
 
 
 def with_user_vote(objects, user):
@@ -30,7 +35,20 @@ def render_listing(request, template, questions, **context):
 
 
 def index(request):
-    return render_listing(request, "questions/index.html", Question.objects.newest())
+    query = request.GET.get("q", "").strip()[:100]
+    questions = Question.objects.search(query) if query else Question.objects.newest()
+    return render_listing(request, "questions/index.html", questions, search_query=query)
+
+
+@require_GET
+def search_suggestions(request):
+    query = request.GET.get("q", "").strip()[:100]
+    if len(query) < 2:
+        return JsonResponse({"results": []})
+    matches = Question.objects.search(query).values_list("pk", "title")[:6]
+    return JsonResponse({
+        "results": [{"title": title, "url": reverse("question", args=[pk])} for pk, title in matches],
+    })
 
 
 def hot(request):
@@ -55,21 +73,43 @@ def question(request, question_id):
 
 
 def render_question(request, selected, form):
-    answers = with_user_vote(Answer.objects.for_question(selected), request.user)
-    page = paginate(answers, request, per_page=ANSWERS_PER_PAGE)
+    page = answer_page(request, selected)
     return render(request, "questions/question.html", {
         "question": selected, "answers": page.object_list, "page_obj": page, "form": form,
+        "centrifugo_url": settings.CENTRIFUGO_WS_URL if settings.CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY else "",
+        "centrifugo_channel": question_channel(selected.pk),
     })
 
 
+def answer_page(request, selected):
+    answers = with_user_vote(Answer.objects.for_question(selected), request.user)
+    return paginate(answers, request, per_page=ANSWERS_PER_PAGE)
+
+
+@require_GET
+def question_answers(request, question_id):
+    selected = get_object_or_404(Question, pk=question_id)
+    return render(request, "questions/partials/answer_list.html", {
+        "question": selected, "page_obj": answer_page(request, selected),
+    })
+
+
+@require_GET
+@never_cache
+def realtime_token(request):
+    if not settings.CENTRIFUGO_CLIENT_TOKEN_HMAC_SECRET_KEY:
+        return JsonResponse({"error": "Обновление ответов отключено."}, status=503)
+    return JsonResponse({"token": connection_token(request.user)})
+
+
 @login_required
+@transaction.atomic
 def add_answer(request, question):
     form = AnswerForm(request.POST)
     if form.is_valid():
         answer = form.save(request.user, question)
-        # Принятые ответы стоят первыми, остальные упорядочены по дате и id.
-        before = question.answers.filter(Q(is_correct=True) | Q(created_at__lt=answer.created_at)
-                                         | Q(created_at=answer.created_at, pk__lt=answer.pk)).count()
+        before = question.answers.filter(Q(is_correct=True) | Q(created_at__gt=answer.created_at)
+                                         | Q(created_at=answer.created_at, pk__gt=answer.pk)).count()
         number = before // ANSWERS_PER_PAGE + 1
         return redirect(f"{question.get_absolute_url()}?page={number}#answer-{answer.pk}")
     return render_question(request, question, form)
